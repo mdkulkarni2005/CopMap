@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Lock to light theme — no OS-driven dark mode. CopMap is officer-facing
+   and we want a single predictable look. */
+:root {
+  --background: #f7f8fa;        /* soft off-white app shell */
+  --foreground: #0f172a;        /* slate-900 */
+  --card: #ffffff;
+  --border: #e5e7eb;            /* gray-200 */
+  --muted: #6b7280;             /* gray-500 */
+  --brand: #7c3aed;             /* purple-600 */
+  --brand-soft: #f3e8ff;        /* purple-100 */
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html, body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+body {
+  font-family: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Nicer focus rings for accessibility */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Clean scrollbars on macOS */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #9ca3af; }

@@ -1,0 +1,105 @@
+# ─────────────────────────────────────────────────────────────────────
+# CopMap backend — main configuration
+# Values starting with ${VAR:default} mean: read env var VAR; if missing,
+# use "default". That's how we keep dev simple but allow prod overrides.
+# ─────────────────────────────────────────────────────────────────────
+
+spring:
+  application:
+    name: copmap-backend
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/copmap}
+    username: ${DB_USER:copmap}
+    password: ${DB_PASSWORD:copmap_dev_pwd}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10           # max parallel DB connections
+      minimum-idle: 2
+
+  # ── JPA / Hibernate (the ORM layer) ─────────────────────────────────
+  jpa:
+    hibernate:
+      ddl-auto: update                # dev: auto-create/alter tables from entities
+                                      # prod: switch to "validate" + use Flyway/Liquibase
+    show-sql: false                   # set true while debugging
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  # ── Redis ───────────────────────────────────────────────────────────
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+
+  # ── Spring Security / Clerk JWT verification ───────────────────────
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Clerk's issuer URL. Spring auto-derives JWKS URL from this.
+          issuer-uri: ${CLERK_ISSUER:https://fluent-shark-11.clerk.accounts.dev}
+
+  # ── Email (Gmail SMTP) ──────────────────────────────────────────────
+  # Only used when copmap.notifications.email.enabled=true
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+# ── CopMap-specific app config ───────────────────────────────────────
+copmap:
+  auth:
+    # Claim inside Clerk JWT that holds the user's role (set via Clerk JWT template).
+    # If absent, new users default to FIELD_OFFICER.
+    role-claim: ${CLERK_ROLE_CLAIM:role}
+    default-role: FIELD_OFFICER
+
+  # ── Notifications ──────────────────────────────────────────────────
+  # Log channel is always on. Email + FCM need credentials, off by default.
+  notifications:
+    email:
+      enabled: ${NOTIFY_EMAIL_ENABLED:false}
+      from: ${NOTIFY_EMAIL_FROM:noreply@copmap.in}
+    fcm:
+      enabled: ${NOTIFY_FCM_ENABLED:false}
+
+# ── Web server ────────────────────────────────────────────────────────
+server:
+  port: ${SERVER_PORT:8080}
+  max-http-request-header-size: 64KB   # Clerk cookies push past Tomcat's 8KB default
+
+# ── Actuator (health endpoints for Docker / Railway) ──────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      show-details: when-authorized
+  health:
+    # We added spring-boot-starter-mail for outbound notifications, but the
+    # default mail health probe tries to connect to SMTP. Without credentials
+    # it fails and tanks the overall health status — disable it.
+    mail:
+      enabled: false
+
+# ── Logging ───────────────────────────────────────────────────────────
+logging:
+  level:
+    root: INFO
+    in.copmap.backend: DEBUG          # our code: verbose
+    org.springframework.web: INFO
+    org.hibernate.SQL: INFO

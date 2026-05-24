@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>CopMap — JWT helper</title>
+  <style>
+    body { font-family: -apple-system, system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; color: #111; background: #fff; }
+    h1 { font-size: 20px; }
+    pre { background: #f4f4f7; padding: 12px; border-radius: 8px; word-break: break-all; white-space: pre-wrap; font-size: 12px; }
+    button { padding: 10px 16px; border: 0; border-radius: 6px; background: #6c47ff; color: white; cursor: pointer; font-size: 14px; }
+    button:hover { background: #563acc; }
+    .row { margin: 16px 0; }
+    #signin-root { margin: 16px 0; min-height: 60px; }
+    .status { padding: 10px 14px; border-radius: 6px; font-size: 13px; margin: 12px 0; }
+    .status.loading { background: #fff3cd; color: #856404; }
+    .status.ok      { background: #d4edda; color: #155724; }
+    .status.error   { background: #f8d7da; color: #721c24; }
+  </style>
+
+  <!-- Clerk JS SDK -->
+  <script
+    async
+    crossorigin="anonymous"
+    data-clerk-publishable-key="pk_test_Zmx1ZW50LXNoYXJrLTExLmNsZXJrLmFjY291bnRzLmRldiQ"
+    src="https://fluent-shark-11.clerk.accounts.dev/npm/@clerk/clerk-js@5/dist/clerk.browser.js"
+    type="text/javascript"
+    onerror="document.getElementById('status').className='status error';document.getElementById('status').textContent='❌ Clerk JS script failed to load. Check network or publishable key.'"
+  ></script>
+</head>
+
+<body>
+  <h1>CopMap — get a JWT for backend testing</h1>
+
+  <div id="status" class="status loading">⏳ Loading Clerk JS…</div>
+
+  <div id="signin-root"></div>
+
+  <div class="row">
+    <button id="get-token">Get JWT</button>
+    <button id="sign-out" style="background:#666;">Sign out</button>
+  </div>
+
+  <div class="row">
+    <b>Your JWT (Bearer token):</b>
+    <pre id="token-out">— sign in above, then click "Get JWT" —</pre>
+  </div>
+
+  <div class="row">
+    <b>Test curl command:</b>
+    <pre id="curl-out">curl -H "Authorization: Bearer &lt;your-jwt&gt;" http://localhost:8080/api/me</pre>
+  </div>
+
+  <script>
+    const status = document.getElementById('status');
+    function setStatus(cls, msg) { status.className = 'status ' + cls; status.textContent = msg; }
+
+    (async () => {
+      try {
+        // Wait for Clerk JS to attach to window
+        let waited = 0;
+        while (!window.Clerk) {
+          if (waited > 8000) throw new Error('Timed out waiting for window.Clerk. Clerk JS did not load.');
+          await new Promise(r => setTimeout(r, 100));
+          waited += 100;
+        }
+        console.log('✅ window.Clerk attached');
+
+        await window.Clerk.load();
+        console.log('✅ Clerk.load() completed');
+        setStatus('ok', '✅ Clerk loaded. Sign in below to continue.');
+
+        const root = document.getElementById('signin-root');
+        function render() {
+          if (window.Clerk.user) {
+            const email = window.Clerk.user.primaryEmailAddress?.emailAddress
+                       || window.Clerk.user.id;
+            root.innerHTML = `<p>✅ Signed in as <b>${email}</b>. Click "Get JWT" below.</p>`;
+            setStatus('ok', '✅ Signed in. Click "Get JWT" to copy your token.');
+          } else {
+            root.innerHTML = '';
+            window.Clerk.mountSignIn(root);
+            setStatus('ok', '✅ Clerk loaded. Sign in below.');
+          }
+        }
+        render();
+        window.Clerk.addListener(render);
+
+        document.getElementById('get-token').onclick = async () => {
+          if (!window.Clerk.session) {
+            setStatus('error', '❌ Not signed in. Use the sign-in form above first.');
+            return;
+          }
+          try {
+            const token = await window.Clerk.session.getToken();
+            document.getElementById('token-out').textContent = token;
+            document.getElementById('curl-out').textContent =
+              `curl -H "Authorization: Bearer ${token}" http://localhost:8080/api/me`;
+            setStatus('ok', '✅ JWT printed below. Copy the curl command to test.');
+          } catch (err) {
+            console.error(err);
+            setStatus('error', '❌ Failed to get token: ' + err.message);
+          }
+        };
+
+        document.getElementById('sign-out').onclick = async () => {
+          try { await window.Clerk.signOut(); }
+          catch (err) { console.error(err); }
+        };
+      } catch (err) {
+        console.error(err);
+        setStatus('error', '❌ ' + err.message + ' — check the browser console (F12 → Console).');
+      }
+    })();
+  </script>
+</body>
+</html>

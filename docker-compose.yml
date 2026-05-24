@@ -1,0 +1,87 @@
+# docker-compose.yml — full stack for local dev / single-host deploy
+# Usage:
+#   docker compose up -d --build       (build + start everything in background)
+#   docker compose logs -f backend     (follow backend logs)
+#   docker compose down                (stop)
+#   docker compose down -v             (stop + wipe DB volumes — DESTRUCTIVE)
+
+services:
+
+  # ─────────────────────────────────────────────────────────────
+  # PostgreSQL + PostGIS extension (geo support for routes/checkpoints)
+  # ─────────────────────────────────────────────────────────────
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: copmap-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: copmap
+      POSTGRES_PASSWORD: copmap_dev_pwd
+      POSTGRES_DB: copmap
+    ports:
+      - "5432:5432"
+    volumes:
+      - copmap_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copmap -d copmap"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ─────────────────────────────────────────────────────────────
+  # Redis — live location store + STOMP message broker backing
+  # ─────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: copmap-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - copmap_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ─────────────────────────────────────────────────────────────
+  # Spring Boot backend
+  # ─────────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend       # path to Dockerfile
+      dockerfile: Dockerfile
+    container_name: copmap-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy     # wait until Postgres is actually accepting connections
+      redis:
+        condition: service_healthy
+    environment:
+      # Inside the compose network, services reach each other by their service name.
+      # "db" and "redis" below resolve to the respective containers' IPs.
+      DB_URL: jdbc:postgresql://db:5432/copmap
+      DB_USER: copmap
+      DB_PASSWORD: copmap_dev_pwd
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CLERK_ISSUER: https://fluent-shark-11.clerk.accounts.dev
+      CLERK_ROLE_CLAIM: role
+      SERVER_PORT: 8080
+      # Notifications stay off in container by default — flip these to enable
+      NOTIFY_EMAIL_ENABLED: "false"
+      NOTIFY_FCM_ENABLED: "false"
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s     # give the JVM time to boot before failing the check
+
+volumes:
+  copmap_db_data:
+  copmap_redis_data:
